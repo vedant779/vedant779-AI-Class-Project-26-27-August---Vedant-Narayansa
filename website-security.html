@@ -1,0 +1,1470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hardening the Front Door</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#EDF0EE;
+  --bg-2:#E2E8E4;
+  --surface:#F8FAF8;
+  --ink:#131A18;
+  --ink-soft:#4A5A56;
+  --ink-faint:#77877F;
+  --rule:#D2D9D5;
+  --rule-strong:#B6C2BD;
+  --accent:#0C6B5F;
+  --accent-deep:#084C43;
+  --accent-wash:#DBEAE5;
+  --critical:#A32B23;
+  --warn:#8A5D06;
+  --warn-wash:#F2E7CF;
+  --ok:#2C6E31;
+  --shadow:0 1px 2px rgba(19,26,24,.05), 0 14px 30px -22px rgba(19,26,24,.45);
+  --mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --sans:"IBM Plex Sans Condensed", "Helvetica Neue", Arial, sans-serif;
+  --serif:"Source Serif 4", Georgia, "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0D1211;
+    --bg-2:#131B19;
+    --surface:#141D1B;
+    --ink:#E4EAE7;
+    --ink-soft:#9AAAA5;
+    --ink-faint:#71837E;
+    --rule:#243230;
+    --rule-strong:#33443F;
+    --accent:#4FD1BC;
+    --accent-deep:#8AE6D6;
+    --accent-wash:#123029;
+    --critical:#E8867A;
+    --warn:#D9A441;
+    --warn-wash:#2E2513;
+    --ok:#71C176;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 14px 30px -22px rgba(0,0,0,.9);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0D1211;
+  --bg-2:#131B19;
+  --surface:#141D1B;
+  --ink:#E4EAE7;
+  --ink-soft:#9AAAA5;
+  --ink-faint:#71837E;
+  --rule:#243230;
+  --rule-strong:#33443F;
+  --accent:#4FD1BC;
+  --accent-deep:#8AE6D6;
+  --accent-wash:#123029;
+  --critical:#E8867A;
+  --warn:#D9A441;
+  --warn-wash:#2E2513;
+  --ok:#71C176;
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 14px 30px -22px rgba(0,0,0,.9);
+}
+
+*{box-sizing:border-box}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:var(--serif);
+  font-size:17px;
+  line-height:1.72;
+  margin:0;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+::selection{background:var(--accent-wash);color:var(--ink)}
+a{color:var(--accent);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{color:var(--accent-deep)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+
+.page{
+  --rail:180px;
+  --edge:1.15rem;
+  display:grid;
+  grid-template-columns:
+    [full-start] minmax(var(--edge),1fr)
+    [wide-start] minmax(0,var(--rail))
+    [text-start] minmax(0,67ch)
+    [text-end] minmax(0,var(--rail))
+    [wide-end] minmax(var(--edge),1fr)
+    [full-end];
+  row-gap:1.15rem;
+  padding-bottom:5rem;
+}
+.page > *{grid-column:text}
+.page > .wide{grid-column:wide}
+.page > .full{grid-column:full}
+@media (max-width:1180px){ .page{--rail:82px} }
+@media (max-width:900px){
+  .page{
+    grid-template-columns:
+      [full-start] var(--edge)
+      [wide-start text-start] minmax(0,1fr)
+      [text-end wide-end] var(--edge)
+      [full-end];
+  }
+}
+
+h1,h2,h3,h4{font-family:var(--sans);text-wrap:balance;margin:0;line-height:1.12;letter-spacing:-.005em}
+h2{font-size:clamp(1.85rem,3.2vw,2.45rem);font-weight:700;margin-top:.2rem}
+h3{font-size:1.3rem;font-weight:600;line-height:1.25;margin-top:1.9rem;letter-spacing:0}
+h4{font-size:1.02rem;font-weight:600;margin-top:1.2rem;letter-spacing:0}
+p{margin:0}
+strong{font-weight:600}
+.lede{font-size:1.2rem;line-height:1.6;color:var(--ink-soft)}
+.eyebrow{
+  font-family:var(--mono);font-size:.7rem;font-weight:600;
+  text-transform:uppercase;letter-spacing:.16em;color:var(--accent);
+}
+.tiny{font-size:.9rem;line-height:1.6;color:var(--ink-soft)}
+code{
+  font-family:var(--mono);font-size:.86em;
+  background:var(--bg-2);border:1px solid var(--rule);
+  padding:.08em .34em;border-radius:3px;
+}
+
+.sec{margin-top:4.2rem;display:flex;flex-direction:column;gap:.7rem}
+.sec .bar{height:3px;background:var(--accent);width:52px;border-radius:2px}
+.sec .sub{color:var(--ink-soft);font-size:1.08rem;line-height:1.6}
+
+.mast{padding:3.4rem 0 2.2rem;display:flex;flex-direction:column;gap:1.15rem}
+.mast h1{font-size:clamp(2.7rem,7vw,4.6rem);font-weight:700;letter-spacing:-.02em;line-height:.98}
+.mast .thesis{font-size:clamp(1.12rem,2.1vw,1.32rem);line-height:1.55;color:var(--ink-soft);max-width:56ch}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.3rem}
+.chip{
+  font-family:var(--mono);font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;
+  border:1px solid var(--rule-strong);color:var(--ink-soft);
+  padding:.3rem .55rem;border-radius:2px;background:var(--surface);
+}
+
+.nav{
+  position:sticky;top:0;z-index:30;
+  background:var(--bg);
+  border-top:1px solid var(--rule);
+  border-bottom:1px solid var(--rule);
+  margin-bottom:.4rem;
+}
+.nav ul{
+  list-style:none;margin:0 auto;padding:.55rem 1.15rem;
+  max-width:1140px;display:flex;gap:1.25rem;overflow-x:auto;scrollbar-width:none;
+}
+.nav ul::-webkit-scrollbar{display:none}
+.nav a{
+  font-family:var(--mono);font-size:.7rem;text-transform:uppercase;letter-spacing:.13em;
+  color:var(--ink-soft);text-decoration:none;white-space:nowrap;padding:.15rem 0;
+  border-bottom:2px solid transparent;display:block;
+}
+.nav a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+
+.panel{
+  background:var(--surface);border:1px solid var(--rule);border-radius:4px;
+  padding:1.35rem 1.5rem;display:flex;flex-direction:column;gap:.7rem;
+}
+.panel h4{margin-top:0}
+.panel ul{margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:.4rem}
+.panel li{font-size:.96rem;line-height:1.58}
+
+.flowwrap{overflow-x:auto;padding:.4rem 0 .2rem;margin-top:.6rem}
+.flow{
+  display:flex;align-items:stretch;gap:0;min-width:760px;
+  border:1px solid var(--rule);border-radius:4px;background:var(--surface);
+  padding:1.5rem 1.2rem 1.2rem;
+}
+.node{flex:1;display:flex;flex-direction:column;gap:.3rem;padding:0 .8rem}
+.node .nlabel{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
+.node .nname{font-family:var(--sans);font-weight:600;font-size:1rem;line-height:1.2}
+.node .ndesc{font-size:.83rem;line-height:1.45;color:var(--ink-soft)}
+.node.hostile .nname{color:var(--critical)}
+.node.yours .nname{color:var(--accent)}
+.arrow{align-self:center;color:var(--rule-strong);font-family:var(--mono);font-size:1rem;flex:0 0 auto}
+.boundary{flex:0 0 auto;width:0;border-left:2px dashed var(--critical);margin:0 1.1rem;position:relative}
+.boundary span{
+  position:absolute;top:-1.25rem;left:50%;transform:translateX(-50%);
+  font-family:var(--mono);font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--critical);background:var(--surface);padding:0 .45rem;white-space:nowrap;
+}
+.flowkey{
+  display:flex;gap:1.4rem;flex-wrap:wrap;margin-top:.7rem;
+  font-family:var(--mono);font-size:.68rem;letter-spacing:.05em;color:var(--ink-soft);
+}
+.flowkey b{font-weight:600;color:var(--ink)}
+
+.reasons{display:grid;gap:0;margin-top:1rem;border-top:1px solid var(--rule)}
+.reason{
+  display:grid;grid-template-columns:minmax(0,13.5rem) minmax(0,1fr);gap:.4rem 1.6rem;
+  padding:1.15rem 0;border-bottom:1px solid var(--rule);align-items:start;
+}
+.reason h4{margin:0;font-size:1.02rem;line-height:1.3}
+.reason p{font-size:.97rem;line-height:1.62;color:var(--ink-soft)}
+@media (max-width:720px){.reason{grid-template-columns:1fr}}
+
+ol.ten{counter-reset:t;border-top:1px solid var(--rule);margin:1rem 0 0;padding:0;list-style:none}
+ol.ten li{
+  counter-increment:t;position:relative;
+  padding:.85rem 0 .85rem 3.2rem;
+  border-bottom:1px solid var(--rule);
+  font-size:.99rem;line-height:1.6;
+}
+ol.ten li::before{
+  content:counter(t,decimal-leading-zero);
+  position:absolute;left:0;top:1.02rem;
+  font-family:var(--mono);font-size:.78rem;font-weight:600;color:var(--accent);
+  font-variant-numeric:tabular-nums;
+}
+
+.threats{display:grid;gap:.9rem;margin-top:1.2rem;grid-template-columns:repeat(auto-fit,minmax(315px,1fr))}
+.threat{
+  background:var(--surface);border:1px solid var(--rule);border-radius:4px;
+  padding:1.15rem 1.25rem;display:flex;flex-direction:column;gap:.55rem;
+}
+.threat header{display:flex;align-items:baseline;gap:.6rem;flex-wrap:wrap}
+.threat .tag{
+  font-family:var(--mono);font-size:.66rem;font-weight:600;letter-spacing:.09em;
+  color:var(--accent);background:var(--accent-wash);border-radius:2px;padding:.16rem .4rem;
+}
+.threat h4{margin:0;font-size:1.06rem}
+.threat p{font-size:.93rem;line-height:1.58}
+.threat .what{color:var(--ink-soft)}
+.threat .stop{
+  font-size:.89rem;line-height:1.55;color:var(--ink);
+  border-top:1px solid var(--rule);padding-top:.55rem;margin-top:.15rem;
+}
+.threat .stop b{
+  font-family:var(--mono);font-size:.63rem;letter-spacing:.11em;text-transform:uppercase;
+  color:var(--ok);display:block;margin-bottom:.15rem;font-weight:600;
+}
+
+.callout{
+  border-left:3px solid var(--warn);background:var(--warn-wash);
+  padding:1rem 1.2rem;border-radius:0 4px 4px 0;
+  display:flex;flex-direction:column;gap:.45rem;margin-top:1.2rem;
+}
+.callout .k{
+  font-family:var(--mono);font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--warn);font-weight:600;
+}
+.callout p{font-size:.96rem;line-height:1.62}
+
+.grouphead{
+  margin-top:3rem;padding-bottom:.45rem;
+  border-bottom:1px solid var(--rule-strong);
+  display:flex;align-items:baseline;gap:.6rem;
+}
+.grouphead::after{
+  content:"";flex:1;height:0;
+}
+.prompt{
+  background:var(--surface);border:1px solid var(--rule);border-radius:4px;
+  margin-top:1.5rem;overflow:hidden;
+}
+.prompt > header{
+  display:flex;gap:.9rem;align-items:flex-start;justify-content:space-between;
+  padding:1rem 1.2rem .85rem;border-bottom:1px solid var(--rule);flex-wrap:wrap;
+}
+.prompt .meta{display:flex;flex-direction:column;gap:.28rem;min-width:0;flex:1 1 16rem}
+.prompt .when{font-family:var(--mono);font-size:.65rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint)}
+.prompt h4{margin:0;font-size:1.08rem}
+.prompt .why{font-size:.9rem;line-height:1.55;color:var(--ink-soft);margin-top:.15rem}
+.copy{
+  font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;
+  background:transparent;color:var(--accent);border:1px solid var(--accent);
+  padding:.4rem .65rem;border-radius:3px;cursor:pointer;flex:0 0 auto;white-space:nowrap;
+}
+.copy:hover{background:var(--accent-wash)}
+.copy[data-state="done"]{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.prompt pre{
+  margin:0;padding:1.15rem 1.25rem;overflow-x:auto;background:var(--bg-2);
+  font-family:var(--mono);font-size:.815rem;line-height:1.62;
+  white-space:pre-wrap;overflow-wrap:break-word;color:var(--ink);
+}
+
+.progress{
+  position:sticky;top:2.6rem;z-index:20;
+  background:var(--surface);border:1px solid var(--rule);border-radius:4px;
+  padding:.85rem 1.1rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;
+  margin-top:1.4rem;box-shadow:var(--shadow);
+}
+.progress .count{
+  font-family:var(--mono);font-size:.78rem;font-weight:600;letter-spacing:.05em;
+  color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.meter{flex:1 1 10rem;height:6px;background:var(--bg-2);border-radius:3px;overflow:hidden;min-width:8rem}
+.meter i{display:block;height:100%;width:0;background:var(--accent);transition:width .28s ease}
+.progress .acts{display:flex;gap:.45rem;flex-wrap:wrap}
+.ghost{
+  font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;
+  background:transparent;color:var(--ink-soft);border:1px solid var(--rule-strong);
+  padding:.36rem .6rem;border-radius:3px;cursor:pointer;white-space:nowrap;
+}
+.ghost:hover{color:var(--accent);border-color:var(--accent)}
+
+.grp{margin-top:2.1rem;display:flex;flex-direction:column;gap:.1rem}
+.grp > h3{
+  margin:0 0 .5rem;padding-bottom:.4rem;border-bottom:1px solid var(--rule-strong);
+  display:flex;align-items:baseline;gap:.6rem;font-size:1.12rem;
+}
+.grp > h3 .n{font-family:var(--mono);font-size:.7rem;font-weight:600;color:var(--accent);letter-spacing:.08em}
+.grp > h3 .done{
+  margin-left:auto;font-family:var(--mono);font-size:.68rem;color:var(--ink-faint);
+  font-variant-numeric:tabular-nums;font-weight:400;
+}
+.ck{
+  display:grid;grid-template-columns:1.15rem 1fr;gap:.7rem;align-items:start;
+  padding:.42rem .3rem;border-radius:3px;cursor:pointer;font-size:.965rem;line-height:1.55;
+}
+.ck:hover{background:var(--bg-2)}
+.ck input{
+  appearance:none;-webkit-appearance:none;margin:.34rem 0 0;
+  width:1.05rem;height:1.05rem;border:1.5px solid var(--rule-strong);border-radius:3px;
+  background:var(--bg);cursor:pointer;display:grid;place-content:center;
+}
+.ck input:checked{background:var(--accent);border-color:var(--accent)}
+.ck input:checked::after{
+  content:"";width:.3rem;height:.58rem;border:solid var(--bg);
+  border-width:0 2px 2px 0;transform:rotate(43deg) translate(-1px,-1px);
+}
+.ck input:checked ~ span{color:var(--ink-faint);text-decoration:line-through;text-decoration-color:var(--rule-strong)}
+.ck span b{font-weight:600}
+.ck .hint{color:var(--ink-faint);font-size:.88em}
+
+.foot{
+  margin-top:4.5rem;padding-top:1.4rem;border-top:1px solid var(--rule);
+  display:flex;flex-direction:column;gap:.6rem;
+}
+.foot p{font-size:.9rem;line-height:1.6;color:var(--ink-soft)}
+
+html{scroll-behavior:smooth;scroll-padding-top:4rem}
+@media (prefers-reduced-motion: reduce){
+  *{transition:none !important;animation:none !important;scroll-behavior:auto !important}
+}
+@media print{
+  .nav,.copy,.progress .acts{display:none}
+  .prompt,.panel,.threat,.progress{break-inside:avoid;box-shadow:none}
+}
+</style>
+</head>
+<body>
+
+<main class="page">
+
+  <header class="mast">
+    <span class="eyebrow">A working guide to web security</span>
+    <h1>Hardening<br>the Front Door</h1>
+    <p class="thesis">A website is a door you deliberately left unlocked, standing in a street where several million automated strangers walk past every day. Security is the work of deciding — precisely, and in writing — who gets to walk through it and what they may touch on the way in.</p>
+    <div class="chips">
+      <span class="chip">What security means</span>
+      <span class="chip">Why it matters</span>
+      <span class="chip">How attacks work</span>
+      <span class="chip">Agent prompts</span>
+      <span class="chip">Full checklist</span>
+    </div>
+  </header>
+
+  <nav class="full nav" aria-label="Sections">
+    <ul>
+      <li><a href="#meaning">01 — What it means</a></li>
+      <li><a href="#stakes">02 — Why it matters</a></li>
+      <li><a href="#ten">03 — The vital few</a></li>
+      <li><a href="#threats">04 — How attacks work</a></li>
+      <li><a href="#prompts">05 — Agent prompts</a></li>
+      <li><a href="#checklist">06 — The checklist</a></li>
+    </ul>
+  </nav>
+
+  <!-- ============ 01 MEANING ============ -->
+  <div class="sec" id="meaning">
+    <div class="bar"></div>
+    <span class="eyebrow">Concept</span>
+    <h2>What &ldquo;website security&rdquo; actually means</h2>
+    <p class="sub">Not antivirus. Not a padlock icon. Not a product you buy in December.</p>
+  </div>
+
+  <p>Website security is the practice of making a system do <strong>exactly what it is supposed to do, for exactly the people who are supposed to do it, and nothing else</strong> — even when someone is actively trying to make it do otherwise.</p>
+
+  <p>That last clause is the whole discipline. Normal engineering asks whether the software works when used correctly. Security asks whether it still holds when used <em>maliciously, creatively, and at scale by someone who read your source code</em>. A feature that works perfectly for every honest user and catastrophically for one dishonest one is not a working feature.</p>
+
+  <p>Traditionally the goal is broken into three properties, and it is worth knowing them because every control you will ever add serves one of them:</p>
+
+  <div class="panel">
+    <h4>The three properties you are protecting</h4>
+    <ul>
+      <li><strong>Confidentiality</strong> — only the right people can read the data. Someone else&rsquo;s order history, your database password, the draft post nobody has published yet.</li>
+      <li><strong>Integrity</strong> — only the right people can change the data, and you can tell when something changed. A user cannot set their own account balance, promote themselves to admin, or edit a review they did not write.</li>
+      <li><strong>Availability</strong> — the site is actually up and usable. A site taken down by a flood of traffic, or encrypted by ransomware, has failed its users just as completely as one that leaked their addresses.</li>
+    </ul>
+    <p class="tiny">A fourth property matters once anything goes wrong: <strong>accountability</strong> — the ability to reconstruct who did what, and when. Without it you cannot answer the only question that counts after a breach: what did they actually reach?</p>
+  </div>
+
+  <h3>The single most important idea: the trust boundary</h3>
+
+  <p>Everything upstream of your server is under someone else&rsquo;s control. The browser, the JavaScript you shipped to it, the form fields, the hidden inputs, the cookies, the headers, the request order, the timing — all of it can be rewritten by anyone with a proxy tool and ten minutes. Your validation code running in the browser is a <em>convenience for honest users</em>. It is not a control.</p>
+
+  <div class="flowwrap wide">
+    <div class="flow">
+      <div class="node hostile">
+        <span class="nlabel">Not yours</span>
+        <span class="nname">The browser</span>
+        <span class="ndesc">Fully attacker-controlled. Every field, cookie, header and script can be edited or replayed.</span>
+      </div>
+      <span class="arrow">&rarr;</span>
+      <div class="node hostile">
+        <span class="nlabel">Not yours</span>
+        <span class="nname">The network</span>
+        <span class="ndesc">Requests can be intercepted, altered, or forged unless TLS makes that impractical.</span>
+      </div>
+      <div class="boundary"><span>Trust boundary</span></div>
+      <div class="node yours">
+        <span class="nlabel">Yours</span>
+        <span class="nname">Edge &amp; app</span>
+        <span class="ndesc">The first place a decision can be trusted. Every rule you actually enforce lives here.</span>
+      </div>
+      <span class="arrow">&rarr;</span>
+      <div class="node yours">
+        <span class="nlabel">Yours</span>
+        <span class="nname">Data &amp; secrets</span>
+        <span class="ndesc">Database, object storage, keys, third-party credentials. The thing attackers are walking toward.</span>
+      </div>
+    </div>
+  </div>
+  <p class="tiny wide"><strong>How to read this:</strong> every arrow that crosses the dashed line carries data you did not write and cannot trust. Validation, authentication and authorization must all happen to the <em>right</em> of that line — repeating them on the left is fine for user experience, but it protects nothing.</p>
+
+  <h3>Six ideas that do most of the work</h3>
+
+  <div class="panel">
+    <ul>
+      <li><strong>Least privilege.</strong> Every account, token, service and database user gets the narrowest permissions that still let it do its job. Your web app almost certainly does not need to <code>DROP TABLE</code>.</li>
+      <li><strong>Deny by default.</strong> Access is refused unless a rule explicitly grants it. The opposite — allow unless blocked — fails the moment you add a route and forget the blocklist.</li>
+      <li><strong>Defense in depth.</strong> Assume any single control will fail, because eventually one will. A leaked password should still hit MFA; a bypassed MFA should still hit an alert.</li>
+      <li><strong>Fail closed.</strong> When the permission service times out, deny the request. Systems that fall back to &ldquo;allow&rdquo; under load get attacked under deliberately induced load.</li>
+      <li><strong>Complete mediation.</strong> Check on <em>every</em> request, not once at login. Caching an authorization decision is how one user ends up looking at another user&rsquo;s dashboard.</li>
+      <li><strong>Secure defaults.</strong> The safe configuration should be the one you get by doing nothing. If security depends on someone remembering a flag, it will be missing in production.</li>
+    </ul>
+  </div>
+
+  <div class="callout">
+    <span class="k">The reframe that matters most</span>
+    <p>Security is not a feature you add at the end. It is a <strong>constraint you build under</strong> — like performance, or accessibility. Bolted on afterwards it costs many times more and covers much less, because the risky decisions were already baked into the data model and the routes. And it is never &ldquo;done&rdquo;: you are managing risk, which is roughly <em>likelihood &times; impact</em>, not eliminating it. The goal is to be a harder, slower, less rewarding target than the alternatives — and to notice quickly when someone tries anyway.</p>
+  </div>
+
+  <!-- ============ 02 STAKES ============ -->
+  <div class="sec" id="stakes">
+    <div class="bar"></div>
+    <span class="eyebrow">Stakes</span>
+    <h2>Why websites need security</h2>
+    <p class="sub">The honest version, without the scare tactics. These are the reasons that survive contact with a real budget conversation.</p>
+  </div>
+
+  <p>The most common objection is some form of <em>&ldquo;why would anyone target me?&rdquo;</em> — and it rests on a false premise. Almost nothing on the open web is targeted. It is <strong>swept</strong>. Automated scanners crawl address ranges and public certificate transparency logs continuously; the moment you issue a TLS certificate for a new hostname, that hostname is public record and discoverable by anyone. The bots that follow do not know or care what your site does. They test for known vulnerable software versions, exposed admin panels, default credentials, and leaked keys, thousands of hosts at a time. Obscurity is not a control, because nobody was looking for <em>you</em> in the first place.</p>
+
+  <div class="reasons wide">
+    <div class="reason">
+      <h4>You are holding other people&rsquo;s data</h4>
+      <p>The moment a user types an email address into your form, you have taken on a duty of care — and increasingly a legal one. GDPR, UK GDPR, CCPA/CPRA, PIPEDA and their equivalents impose real obligations on how you store, protect, and disclose personal data, with breach notification deadlines measured in hours and fines measured as a share of turnover. If you touch cards you are in scope for PCI DSS; health data pulls in HIPAA. None of this cares that you are a small team.</p>
+    </div>
+    <div class="reason">
+      <h4>Money moves through it</h4>
+      <p>Checkout flows, subscriptions, refunds, store credit, referral bonuses, API usage billing. Anywhere value is created or transferred, a logic flaw becomes an income stream for someone else — negative-quantity carts, replayed coupons, race conditions on withdrawal, price tampering. This is the category automated scanners miss and humans hunt for, because it pays directly.</p>
+    </div>
+    <div class="reason">
+      <h4>A compromised site becomes a weapon</h4>
+      <p>Most hacked sites are not ransomed or defaced — they are quietly repurposed. Yours becomes a host for phishing pages that borrow your domain&rsquo;s reputation, an SEO spam farm injected into your pages, a malware distribution point, a proxy node, or a mail relay. You are no longer the victim; you are the infrastructure. Cleanup is harder, and so is explaining it.</p>
+    </div>
+    <div class="reason">
+      <h4>Browsers and search engines will cut you off</h4>
+      <p>Once Google Safe Browsing or Microsoft SmartScreen flags a domain, every major browser puts a full-page red interstitial in front of it, ad platforms suspend your account, and your email starts landing in spam. Traffic does not decline — it stops. Getting delisted takes days after you have fully cleaned up, and search rankings do not snap back.</p>
+    </div>
+    <div class="reason">
+      <h4>Trust is the actual product</h4>
+      <p>Users forgive downtime. They do not forgive being told, by email, months later, that their address and password hash have been circulating. Breach disclosures are permanent, searchable, and quoted by competitors. For anything selling to businesses, a single incident resets your enterprise pipeline: security questionnaires, SOC 2 evidence, and pen test reports become gates on revenue you have already booked.</p>
+    </div>
+    <div class="reason">
+      <h4>You may not be able to reopen</h4>
+      <p>Ransomware does not just encrypt production; it looks for the backups first, and the connected ones die with it. Organisations that survive are the ones with an offline or immutable copy <em>and</em> a restore they have actually rehearsed. An untested backup is a belief, not a control — and the day you test it for the first time should not be the worst day of the year.</p>
+    </div>
+    <div class="reason">
+      <h4>Your site is someone else&rsquo;s dependency</h4>
+      <p>Your JavaScript runs on their checkout page. Your API sits inside their product. Your OAuth app holds tokens for their accounts. A compromise of you propagates outward, and the same is true in reverse — the analytics snippet, the chat widget, the npm package you added last Tuesday all execute with your privileges. Supply chain is now the most efficient route into well-defended targets.</p>
+    </div>
+    <div class="reason">
+      <h4>The cost curve is brutally asymmetric</h4>
+      <p>A missing authorization check costs minutes to add during development, hours during review, and — after the fact — forensics, legal counsel, notification, credit monitoring, regulator correspondence, churn, and every engineer&rsquo;s attention for a month. You are not choosing between doing security and not doing it. You are choosing when to pay, and at what multiple.</p>
+    </div>
+  </div>
+
+  <!-- ============ 03 TEN ============ -->
+  <div class="sec" id="ten">
+    <div class="bar"></div>
+    <span class="eyebrow">Priority</span>
+    <h2>If you only do ten things</h2>
+    <p class="sub">The full checklist is at the end and it is long. This is what to do first, ordered by how much real-world risk each one removes per hour spent.</p>
+  </div>
+
+  <ol class="ten wide">
+    <li><strong>HTTPS everywhere, with HSTS.</strong> Redirect all HTTP to HTTPS, set <code>Strict-Transport-Security</code>, automate certificate renewal, and fix mixed content. Free, and it closes an entire category.</li>
+    <li><strong>Turn on MFA for every account that can hurt you</strong> — and start with the ones people forget: domain registrar, DNS, hosting, cloud console, GitHub, email, payment processor. Losing the registrar loses everything downstream.</li>
+    <li><strong>Check authorization on the server, on every request, deny by default.</strong> Broken access control is consistently the most common serious flaw found in real applications. Hiding a button is not access control.</li>
+    <li><strong>Automate dependency patching.</strong> Turn on Dependabot or Renovate, commit lockfiles, and make the update boring and weekly. Most mass compromises exploit a fix that shipped months earlier.</li>
+    <li><strong>Parameterized queries only, and escape output at render.</strong> Never concatenate user input into SQL, shell commands, file paths, or HTML. Use the framework&rsquo;s built-in escaping rather than your own.</li>
+    <li><strong>Hash passwords with Argon2id, scrypt, or bcrypt</strong> — never a bare SHA or MD5 — and check new passwords against a breached-password list. Credential stuffing is the most common way accounts actually fall.</li>
+    <li><strong>Get secrets out of the repository.</strong> Environment variables or a secret manager, a scanner in CI, and a rotation plan. Assume anything ever committed is already public, and rotate it.</li>
+    <li><strong>Rate-limit authentication and anything expensive.</strong> Login, signup, password reset, OTP, search, export, and any endpoint that sends email or costs you money per call.</li>
+    <li><strong>Set the security headers, especially a real Content-Security-Policy.</strong> A CSP that still allows <code>unsafe-inline</code> scripts is decoration; a strict nonce-based one genuinely blunts cross-site scripting.</li>
+    <li><strong>Keep backups you have restored, and logs someone reads.</strong> One offline or immutable backup copy, a rehearsed restore, authentication and admin events logged centrally, and an alert that reaches a human.</li>
+  </ol>
+
+  <!-- ============ 04 THREATS ============ -->
+  <div class="sec" id="threats">
+    <div class="bar"></div>
+    <span class="eyebrow">Threats</span>
+    <h2>How attacks actually happen</h2>
+    <p class="sub">The categories below follow the OWASP Top 10 — the industry&rsquo;s consensus list of the most critical web application risks, maintained by the Open Worldwide Application Security Project and revised every few years. The <code>A01</code>&ndash;<code>A10</code> tags are its 2021 edition; a few common attacks that sit across categories are listed after.</p>
+  </div>
+
+  <div class="threats wide">
+
+    <article class="threat">
+      <header><span class="tag">A01</span><h4>Broken access control</h4></header>
+      <p class="what">The application checks who you are but not what you are allowed to touch. Change <code>/orders/1042</code> to <code>/orders/1043</code> and read a stranger&rsquo;s invoice — that is an IDOR, and it is everywhere. Same class: reaching an admin route directly because only the navigation hid it, or a mass-assignment bug letting a signup form set <code>role: admin</code>.</p>
+      <p class="stop"><b>What stops it</b>Server-side ownership checks on every object, deny by default, permissions derived from the session rather than from request parameters, and explicit allow-lists of writable fields.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">A02</span><h4>Cryptographic failures</h4></header>
+      <p class="what">Sensitive data travelling or resting unprotected: plaintext HTTP, passwords stored with a fast hash, home-made encryption, keys checked into the repo, tokens generated with <code>Math.random()</code>, or an expired certificate that trains users to click through warnings.</p>
+      <p class="stop"><b>What stops it</b>TLS everywhere, Argon2id/scrypt/bcrypt for passwords, AES-GCM or libsodium for data, a cryptographic RNG for anything unguessable, and keys in a managed secret store.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">A03</span><h4>Injection</h4></header>
+      <p class="what">Untrusted input is interpreted as code by something downstream. SQL injection reads or drops your database; command injection runs shell commands; template injection executes on the server; <strong>cross-site scripting (XSS)</strong> runs attacker JavaScript in another user&rsquo;s browser, which means their session, their keystrokes, their account.</p>
+      <p class="stop"><b>What stops it</b>Parameterized queries and safe APIs — never string concatenation. Context-aware escaping at output. A strict CSP as the second layer. Treat data pulled back out of your own database as untrusted too.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">A04</span><h4>Insecure design</h4></header>
+      <p class="what">The code is exactly what was specified, and the specification was the flaw. A password reset that reveals whether an account exists. A refund flow with no approval step. A coupon that can be redeemed twice if two requests arrive together. No amount of careful implementation fixes a design that never asked what abuse looks like.</p>
+      <p class="stop"><b>What stops it</b>Threat modelling before you build, abuse cases written alongside user stories, and explicit limits — rate, quota, value ceiling, approval — designed into risky flows from the start.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">A05</span><h4>Security misconfiguration</h4></header>
+      <p class="what">The software is fine; the settings are not. Debug mode on in production, stack traces shown to users, directory listing enabled, an exposed <code>.git</code> folder or <code>.env</code> file, a database reachable from the public internet, default admin credentials, an over-permissive CORS policy, missing security headers.</p>
+      <p class="stop"><b>What stops it</b>Hardened, repeatable environments defined in code, a production configuration review before launch, and periodic external scanning of what your host actually exposes.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">A06</span><h4>Vulnerable &amp; outdated components</h4></header>
+      <p class="what">A dependency, framework, plugin, container base image or server package with a published vulnerability. Once a CVE and proof-of-concept are public, mass scanning for it begins within days — this is the single most automated route to compromise, and by far the most common cause of &ldquo;we were not even targeted&rdquo; incidents.</p>
+      <p class="stop"><b>What stops it</b>An inventory of what you actually run, automated update pull requests, lockfiles, prompt patching of anything internet-facing, and removing dependencies you no longer use.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">A07</span><h4>Authentication failures</h4></header>
+      <p class="what">Credential stuffing with passwords breached elsewhere, unlimited login attempts, weak or absent MFA, session IDs that never rotate or never expire, password reset tokens that are guessable or reusable, and login responses that quietly confirm which email addresses have accounts.</p>
+      <p class="stop"><b>What stops it</b>Rate limiting and lockout, breached-password screening, MFA (passkeys or TOTP), session rotation on privilege change, single-use short-lived reset tokens, and uniform responses that leak nothing.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">A08</span><h4>Software &amp; data integrity failures</h4></header>
+      <p class="what">Trusting code or data whose origin you never verified. A compromised npm package with a malicious postinstall script. A CDN script loaded without an integrity hash. An auto-update channel with no signature check. A CI pipeline that anyone with a pull request can influence. This is the supply chain, and it is where sophisticated attackers now spend their time.</p>
+      <p class="stop"><b>What stops it</b>Lockfiles and frozen installs, Subresource Integrity on third-party scripts, CI actions pinned to commit hashes, signed artifacts, least-privilege build tokens, and review before dependencies enter the tree.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">A09</span><h4>Logging &amp; monitoring failures</h4></header>
+      <p class="what">Not an attack — the reason attacks succeed for months. If failed logins, permission denials, and admin actions are not recorded, centralised, and alerted on, an intruder has unlimited time and you find out from a customer or a researcher. The mirror failure is logging too much: tokens, passwords and personal data written into logs that are far less protected than the database they came from.</p>
+      <p class="stop"><b>What stops it</b>Log security-relevant events with enough context to reconstruct a session, ship them off-host so they cannot be wiped, alert on the patterns that matter, and redact secrets and personal data at source.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">A10</span><h4>Server-side request forgery</h4></header>
+      <p class="what">Your server fetches a URL that the user supplied — an avatar import, a webhook test, a link preview — and the attacker points it inward: at your internal admin service, at a database on a private address, or at the cloud metadata endpoint <code>169.254.169.254</code>, which can hand over the credentials your instance runs with.</p>
+      <p class="stop"><b>What stops it</b>An allow-list of permitted destinations, blocking private and link-local address ranges after DNS resolution, refusing redirects, and requiring metadata services that demand a session token.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">CSRF</span><h4>Cross-site request forgery</h4></header>
+      <p class="what">A page on another site silently causes a request to yours, carrying your logged-in user&rsquo;s cookies with it. They visit a forum, and their browser quietly submits &ldquo;change email address&rdquo; to your app. The request is perfectly authenticated — it just was not intended.</p>
+      <p class="stop"><b>What stops it</b><code>SameSite</code> cookies as the baseline, anti-CSRF tokens on every state-changing request, and checking the <code>Origin</code> or <code>Sec-Fetch-Site</code> header. Never make GET requests change state.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">FILES</span><h4>Unsafe file upload</h4></header>
+      <p class="what">Uploads are the shortest path from &ldquo;visitor&rdquo; to &ldquo;code running on your server&rdquo;. A file whose declared type is a lie, a name containing <code>../</code> that escapes the intended directory, an SVG carrying JavaScript that then runs on your origin, or an archive that expands to fill the disk.</p>
+      <p class="stop"><b>What stops it</b>Validate by actual content and not the supplied name or content-type, generate your own random filenames, store outside the web root or on a separate origin, cap size and count, and never serve uploads from a path that can execute.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">BOTS</span><h4>Automated abuse &amp; denial of service</h4></header>
+      <p class="what">Scraping, inventory hoarding, fake signups, comment spam, brute force, card testing, and traffic floods. Even without a vulnerability, volume alone can exhaust your database connections, your API quota, your email sending reputation, or your budget.</p>
+      <p class="stop"><b>What stops it</b>Rate limits per account and per IP, a CDN or WAF in front, cost ceilings and alerts on spend, proof-of-work or CAPTCHA on abuse-prone endpoints, and queues that shed load instead of collapsing.</p>
+    </article>
+
+    <article class="threat">
+      <header><span class="tag">DNS</span><h4>Domain &amp; subdomain takeover</h4></header>
+      <p class="what">The attack that skips your application entirely. A stolen registrar login repoints your domain wholesale. A DNS record left pointing at a cloud service you decommissioned lets someone else claim that hostname and serve their content from your subdomain — with your cookies and your reputation attached.</p>
+      <p class="stop"><b>What stops it</b>Registrar lock and MFA on the registrar account, periodic audits for dangling DNS records, DNSSEC where supported, and SPF, DKIM and DMARC so nobody can send mail as you.</p>
+    </article>
+
+  </div>
+
+  <!-- ============ 05 PROMPTS ============ -->
+  <div class="sec" id="prompts">
+    <div class="bar"></div>
+    <span class="eyebrow">Prompts</span>
+    <h2>Prompts for your coding agents</h2>
+    <p class="sub">Copy-ready prompts, arranged by the moment you use them: setting the rules, designing, building, auditing, verifying, shipping, and responding. Replace anything in &lt;angle brackets&gt;.</p>
+  </div>
+
+  <p>An agent is very good at the parts of security that are tedious and mechanical — tracing every path from user input to a dangerous function, reading two hundred route handlers looking for a missing check, cross-referencing your dependency tree. It is much worse at knowing what actually matters in your business. The prompts below are written to lean on the first and compensate for the second.</p>
+
+  <div class="panel">
+    <h4>Ten rules for getting real answers instead of plausible ones</h4>
+    <ul>
+      <li><strong>Give it the stack and the stakes.</strong> A generic prompt gets a generic checklist you could have found anywhere. Name the framework, the database, the hosting, the auth provider, and what the sensitive data is.</li>
+      <li><strong>Demand evidence.</strong> Every finding needs <code>file:line</code>, the offending code, and a concrete exploitation scenario. No evidence, no finding — this alone kills most hallucinated results.</li>
+      <li><strong>Separate reporting from fixing.</strong> Ask it to report first and stop. Agents that fix as they go will &ldquo;fix&rdquo; things that were never broken and quietly change behaviour you depended on.</li>
+      <li><strong>Do not let the author be the only reviewer.</strong> Run the audit in a fresh session, ideally with a different model. An agent reviewing code it just wrote is inclined to agree with itself.</li>
+      <li><strong>Ask what it could not check.</strong> That list — code it did not read, runtime config it cannot see, infrastructure outside the repo — is a map of where your unexamined risk is.</li>
+      <li><strong>Rank by exploitability, not by scanner severity.</strong> A critical CVE in a code path you never call matters less than a missing ownership check on your billing endpoint.</li>
+      <li><strong>Never paste real secrets, customer data, or production logs</strong> into a prompt. Redact first. Ask for the query to run rather than handing over the output.</li>
+      <li><strong>Verify the fix by running the exploit.</strong> Agents write confident, plausible patches that do not actually hold. Reproduce the attack, apply the fix, reproduce again.</li>
+      <li><strong>Put standing rules in your project&rsquo;s instructions file</strong> — <code>CLAUDE.md</code>, <code>.cursorrules</code>, or whatever your tool reads — so you are not re-typing them every session.</li>
+      <li><strong>Remember what an agent is not.</strong> It is not a penetration test, not a compliance audit, and not accountable. Its output is a strong first pass that raises your floor. You still own the result.</li>
+    </ul>
+  </div>
+
+  <h3 class="wide grouphead">Setting the rules</h3>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Paste into CLAUDE.md &middot; applies to every session</span>
+        <h4>Standing security rules for the project</h4>
+        <p class="why">The highest-leverage thing on this page. These constraints shape every line the agent writes from then on, instead of being caught afterwards in review.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>## Security rules — apply to all code you write in this project
+
+- Never put secrets, API keys, tokens, passwords, or connection strings in source
+  files, tests, fixtures, seed data, or committed config. Read them from environment
+  variables at runtime and add a placeholder entry to .env.example instead.
+- All database access uses parameterized queries or the ORM's safe query builder.
+  Never build SQL, shell commands, file paths, or URLs by concatenating user input.
+- Every route, server action, resolver, and background job that reads or writes data
+  must verify authentication AND object-level ownership on the server, even when the
+  UI already hides the option. Deny by default.
+- Validate all input server-side against an explicit schema: type, length, range,
+  format, allowed values. Client-side validation is user experience, not security.
+- Escape output at the point of rendering using the framework's context-aware
+  escaping. Do not use innerHTML, dangerouslySetInnerHTML, v-html, or equivalents
+  with anything that has touched user input.
+- Errors shown to users must never contain stack traces, SQL, file paths, or internal
+  identifiers. Log the detail server-side with a correlation id.
+- Rate-limit any endpoint that authenticates, sends email or SMS, costs money per
+  call, or can be brute-forced.
+- Before adding a dependency, tell me what it does, why a standard-library or
+  existing-dependency solution will not work, its download volume, and its last
+  release date.
+- If a change touches authentication, authorization, sessions, payments, file
+  uploads, or personal data, say so at the top of your response and list what an
+  attacker would try against it.
+- If you are unsure whether something is safe, say so rather than guessing.</pre>
+  </div>
+
+  <h3 class="wide grouphead">Before you build</h3>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">At design time &middot; before any code exists</span>
+        <h4>Threat-model a new feature</h4>
+        <p class="why">Catches the design flaws no code review will ever find, at the only moment when changing the design is still cheap.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Act as the security reviewer on this project, not the implementer.
+
+Feature: &lt;describe it in 3-5 sentences&gt;
+Stack: &lt;framework, database, hosting, auth provider&gt;
+Data involved: &lt;what user data it reads or writes&gt;
+Who can reach it: &lt;anonymous / logged-in / admin / another service&gt;
+
+Produce a threat model before any code is written:
+
+1. Trust boundaries — list every point where data crosses from something I do not
+   control into something I do.
+2. Abuse cases — for each boundary, what could (a) a malicious anonymous user,
+   (b) a malicious user with a normal account, (c) a compromised dependency, and
+   (d) a curious employee each attempt?
+3. Rank them by likelihood x impact, highest first, with your reasoning.
+4. For the top five, name the specific control that stops it and where in the
+   request lifecycle it belongs.
+5. Flag anything in this design that is inherently risky and should be redesigned
+   rather than mitigated.
+6. List the assumptions you had to make, and which ones I should confirm.
+
+Do not write implementation code yet.</pre>
+  </div>
+
+  <h3 class="wide grouphead">While you build</h3>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Per feature &middot; instead of &ldquo;build me X&rdquo;</span>
+        <h4>Implement a feature securely by default</h4>
+        <p class="why">Front-loads the security decisions into the same response as the implementation, so they are visible rather than assumed.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Implement &lt;feature&gt;.
+
+Before writing code, list the security decisions this feature forces and how you
+intend to resolve each. Then implement with these requirements:
+
+- Authorization checked server-side at every entry point, deny by default, ownership
+  verified against the session rather than any value from the request.
+- All input validated against an explicit schema at the boundary.
+- Parameterized queries only.
+- Output escaped at render.
+- No secret material in source; read from environment.
+- Errors logged server-side with a correlation id; users get a generic message.
+- Rate limits on anything that sends email or SMS, costs money, or can be guessed at.
+
+After implementing:
+- Write the three tests most likely to catch a regression in those controls.
+- Tell me the one part of this feature an attacker would probe first, and why.
+- List anything you had to leave insecure or incomplete, explicitly.</pre>
+  </div>
+
+  <h3 class="wide grouphead">Auditing what exists</h3>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Fresh session &middot; on code the agent did not just write</span>
+        <h4>Full OWASP Top 10 sweep</h4>
+        <p class="why">The broad first pass. Run it in a new session so the agent is reviewing code rather than defending its own work.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Perform a security audit of this codebase against the OWASP Top 10.
+
+Scope: &lt;paths, or "the whole repository"&gt;
+Stack: &lt;framework, database, hosting, auth&gt;
+Most sensitive data here: &lt;e.g. customer PII, payment records, private documents&gt;
+
+Rules for this audit:
+- Read the actual code. Do not report generic advice or anything you have not
+  confirmed in this repository.
+- For every finding give: file:line, the vulnerable code, a concrete exploitation
+  scenario with example input, severity with your reasoning, and the minimal fix.
+- Cover explicitly: broken access control and IDOR, injection (SQL, NoSQL, command,
+  template, path traversal), XSS sinks, authentication and session handling, secrets
+  in the repo or logs, SSRF, unsafe deserialization, CSRF on state-changing routes,
+  file upload handling, and security misconfiguration.
+- Separate CONFIRMED findings, where you traced the data flow end to end, from
+  SUSPECTED ones that need my input.
+- List what you could NOT check and why.
+
+Report only — do not change any code yet. Order by exploitability, not by category.</pre>
+  </div>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">The single highest-yield audit</span>
+        <h4>Authorization and IDOR sweep</h4>
+        <p class="why">Broken access control is the most common serious flaw in real applications, and it is invisible to scanners because every request looks legitimate.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Audit authorization only. Ignore every other class of issue.
+
+For every endpoint, route handler, server action, GraphQL resolver, webhook, and
+background job in this codebase, produce a table with these columns:
+
+  path or name | method | auth enforced? (yes/no + file:line) |
+  object ownership checked? (yes/no + file:line) |
+  what a logged-in user of a DIFFERENT account gets by changing an id in the request |
+  admin-only? and is that enforced server-side or only in the UI
+
+Trace it in the code. Do not assume middleware applies to a route — show me the line
+where the check actually executes, or write NONE.
+
+Then list every missing check, ordered by what an attacker gains from it. Include
+mass-assignment risks: any place a request body is spread or bulk-assigned into a
+model where a field like role, isAdmin, price, status, or ownerId could be set by
+the client.</pre>
+  </div>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Whenever user input reaches anything interpreted</span>
+        <h4>Injection and output-escaping trace</h4>
+        <p class="why">Forces the agent to follow real data flows end to end rather than pattern-matching on function names.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Find every path in this repository where untrusted input reaches a dangerous sink.
+
+Treat as untrusted: request bodies, query strings, path and route params, headers,
+cookies, webhook payloads, uploaded file names and contents, third-party API
+responses, and anything read back out of our database that a user originally supplied.
+
+Sinks to trace: raw SQL, NoSQL query objects, shell and exec calls, file paths and
+filesystem calls, template rendering, HTML injection (innerHTML,
+dangerouslySetInnerHTML, v-html, document.write), redirect targets, eval and
+new Function, deserialization, and outbound HTTP URLs (SSRF).
+
+For each path:
+- Show every hop from source to sink with file:line.
+- State whether it is exploitable, and with what specific payload.
+- If sanitization exists somewhere in the path, show me that line and tell me whether
+  it is context-correct — HTML-escaping does not make something safe inside a URL,
+  a JavaScript string, or an SQL identifier.
+- Give the fix using patterns already present in this codebase.</pre>
+  </div>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Before any repository goes public &middot; then quarterly</span>
+        <h4>Secrets and credential exposure scan</h4>
+        <p class="why">The failure with the shortest path from mistake to compromise. Note that this covers the working tree — git history needs a separate tool.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Search this repository for anything that should never be committed: API keys,
+access tokens, private keys, passwords, database connection strings, JWT signing
+secrets, cloud credentials, webhook signing secrets, and .env files.
+
+Check source, tests, fixtures, seed data, config files, CI workflow files,
+Dockerfiles and compose files, documentation, comments, and commented-out code.
+
+Then check for leakage at runtime:
+- Any secret written to logs or sent to an error-tracking service.
+- Any secret bundled into client-side code, including anything behind a
+  NEXT_PUBLIC_, VITE_, REACT_APP_, or equivalent public prefix.
+- Source maps or debug endpoints exposed in production builds.
+
+For each hit: file:line, what it is, and whether it looks live or like a placeholder.
+Mask the values in your response — do not print full secrets.
+
+Finish with a rotation checklist ordered by blast radius, and tell me which tool to
+run to check git history, since I understand you are only reading the working tree.</pre>
+  </div>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Monthly &middot; and before every release</span>
+        <h4>Dependency and supply-chain audit</h4>
+        <p class="why">Distinguishes vulnerabilities you actually reach from the noise, which is the difference between a useful audit and an ignored one.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Audit this project's dependencies.
+
+1. Run the right audit tool for this ecosystem (npm audit, pip-audit, osv-scanner,
+   cargo audit, bundler-audit) and summarize the results. For each vulnerability,
+   tell me whether our code actually calls the affected path — reachable versus
+   theoretical.
+2. Flag packages that are unmaintained (no release in two or more years), have a
+   single maintainer, were added very recently, or have a name suspiciously close to
+   a much more popular package.
+3. Flag any dependency with install or postinstall scripts.
+4. Confirm lockfiles are committed and that CI installs with a frozen lockfile
+   (npm ci / --frozen-lockfile / --require-hashes rather than a loose install).
+5. Confirm CI actions and base images are pinned to digests or commit SHAs, not
+   floating tags like @v4 or :latest.
+6. Identify dependencies we import but no longer use.
+
+Propose the smallest set of upgrades that clears the genuinely reachable risk, with
+the breaking-change risk of each, and tell me which ones I can batch.</pre>
+  </div>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Any app with its own login</span>
+        <h4>Authentication and session review</h4>
+        <p class="why">Rolling your own auth means owning a dozen subtle decisions. This enumerates them so none is silently missing.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Review authentication and session management in this codebase. Report on each
+point below with file:line evidence, or state that you could not find it:
+
+- Password hashing algorithm and parameters — expect Argon2id, scrypt, or bcrypt
+  with a sensible cost. Flag anything else, especially a bare SHA or MD5.
+- Rate limiting and lockout on login, signup, password reset, and MFA endpoints.
+- User enumeration: do login, signup, and reset responses reveal whether an account
+  exists — through wording, status code, or response timing?
+- Password reset tokens: generated with a cryptographic RNG? Long enough? Expiring?
+  Single use? Invalidated after use and after a password change?
+- Session identifier rotation on login and on any privilege change.
+- Session expiry: both idle timeout and absolute lifetime.
+- Logout: is the session actually destroyed server-side, or only cleared client-side?
+- Cookie attributes: HttpOnly, Secure, SameSite, Path, Domain, __Host- prefix.
+- If JWTs are used: is the algorithm pinned, the signature verified, and iss/aud/exp
+  validated? Where is the token stored client-side? How is revocation handled?
+- MFA: is it available, and can it be bypassed through any alternate path — password
+  reset, OAuth account linking, remember-me, or a legacy endpoint?
+
+Rank the gaps by how quickly each would be exploited in an automated credential-
+stuffing attack.</pre>
+  </div>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Before launch &middot; after any infrastructure change</span>
+        <h4>Production configuration and headers review</h4>
+        <p class="why">Misconfiguration is the cheapest category to fix and the easiest to leave broken, because nothing visibly fails.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Review the production security configuration for this application.
+Stack and hosting: &lt;describe&gt;
+
+Cover each of these, showing the file and line where it is configured or writing
+UNSET:
+
+- HTTPS enforcement and HTTP-to-HTTPS redirect; TLS version; certificate renewal.
+- Strict-Transport-Security, including max-age and whether preload is appropriate.
+- Content-Security-Policy — and tell me honestly whether it actually blocks inline
+  script, or is neutered by 'unsafe-inline' / 'unsafe-eval' / an over-broad host list.
+- X-Content-Type-Options, Referrer-Policy, Permissions-Policy, frame-ancestors.
+- CORS: flag any wildcard origin combined with credentials, and any pattern that
+  reflects the incoming Origin header back without an allow-list check.
+- Cookie attributes on every cookie the app sets.
+- Debug mode, verbose errors, directory listing, and exposed .git, .env, backup
+  files, source maps, or admin panels.
+- Default or shared credentials anywhere.
+- Database, cache, and object storage: are any reachable from the public internet?
+  Are storage buckets public?
+
+Then give me the exact configuration change for our stack for each gap, and mark
+which ones carry a risk of breaking the site so I can stage them separately.</pre>
+  </div>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Any site loading third-party code</span>
+        <h4>Client-side and third-party exposure audit</h4>
+        <p class="why">Every external script runs with your privileges on your origin. Most teams have never listed them all in one place.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Audit everything this site loads from, or sends to, a third party.
+
+List every external script, iframe, font, tracking pixel, tag manager, analytics
+snippet, chat widget, payment embed, and CDN asset, with the file:line where it is
+included. For each, tell me:
+- What it can read if it wanted to: DOM contents, cookies, form field values,
+  localStorage, URL parameters.
+- Whether it is pinned with Subresource Integrity, and whether SRI is even possible
+  for it.
+- What happens to our users if that vendor is compromised tomorrow.
+
+Then audit what our own client bundle exposes: API keys, internal or admin endpoint
+URLs, feature flags, unreleased feature code, source maps, verbose comments, and any
+business logic shipped to every user that should be server-side.
+
+Recommend which third parties to remove, which to self-host, and which to move
+behind our own server.</pre>
+  </div>
+
+  <h3 class="wide grouphead">Verifying the fix</h3>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">Immediately after fixing anything</span>
+        <h4>Write security regression tests</h4>
+        <p class="why">A fix without a test is a fix with an expiry date. These tests are what stop the same hole reopening in six months.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Write automated tests that fail if the security controls we just added are removed.
+
+For each control, write a test that performs the attack and asserts it is blocked:
+- A user from account B requesting account A's object receives 403 or 404, not 200.
+- An unauthenticated request to each protected route receives 401.
+- A non-admin requesting an admin route receives 403.
+- Input containing SQL metacharacters is stored and returned literally, never
+  interpreted.
+- A stored &lt;script&gt; payload is escaped everywhere it is rendered, including in
+  attributes, JSON responses, and any export or email template.
+- A state-changing POST without a valid CSRF token, or with a cross-site Origin
+  header, is rejected.
+- Rate limits trigger at the expected count and reset correctly.
+- An upload with a spoofed content-type, a double extension, or a path-traversal
+  filename is rejected.
+
+Use this project's existing test framework and conventions. Then confirm these tests
+FAIL against the pre-fix code — if a test passes before the fix, it is testing
+nothing, so rewrite it.</pre>
+  </div>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">After a feature is complete &middot; use a fresh session</span>
+        <h4>Red-team your own code</h4>
+        <p class="why">Flipping the agent into an adversarial stance surfaces a different class of finding than a checklist review does.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>You are now an attacker with a normal user account on this application and full
+knowledge of its source code. Your goal is to reach data or actions you are not
+entitled to.
+
+Spend this entire response on offence. Do not defend the code, do not suggest fixes,
+and do not soften your findings.
+
+Give me:
+- The ten most promising attack paths, specific to this code.
+- For each: the exact requests you would send — method, path, headers, body — and
+  what response would tell you it worked.
+- Which single one you would try first, and why it is the most likely to succeed.
+- Anything that looks like an intentional control but that you believe you could get
+  around, and how.
+
+Generic answers are not useful here. Every item must reference something real in
+this repository.</pre>
+  </div>
+
+  <h3 class="wide grouphead">Shipping and responding</h3>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">The week before launch</span>
+        <h4>Pre-launch release gate</h4>
+        <p class="why">Turns the checklist at the end of this page into an evidence-backed sign-off rather than a vibe.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>We ship on &lt;date&gt;. Act as the release gate for a public web application on our
+stack: &lt;describe stack, hosting, data sensitivity&gt;.
+
+Work through the security checklist for an application like ours and mark every item
+PASS / FAIL / NOT APPLICABLE / CANNOT VERIFY. For every PASS you must cite the
+evidence: a file:line, a configuration value, or the command whose output proves it.
+Do not mark anything PASS on assumption — CANNOT VERIFY is the honest answer and I
+would rather have it.
+
+Then split the FAILs into:
+- Blockers: must be fixed before we ship, with the reason each is a blocker.
+- Accepted risk: can wait, with what we are accepting and for how long.
+
+For the blockers, give me the specific work needed, smallest change first, and a
+realistic estimate of what could break.</pre>
+  </div>
+
+  <div class="prompt wide">
+    <header>
+      <div class="meta">
+        <span class="when">During a suspected incident &middot; before you touch anything</span>
+        <h4>Incident triage</h4>
+        <p class="why">The first hour of an incident is where evidence is most often destroyed. This keeps the sequence right when you are panicking.</p>
+      </div>
+      <button class="copy" type="button">Copy</button>
+    </header>
+    <pre>Something is wrong in production and I think we may be compromised.
+
+Symptoms: &lt;describe exactly what you are seeing&gt;
+Stack and hosting: &lt;describe&gt;
+What I have already done: &lt;be honest, including anything you restarted or deleted&gt;
+
+Walk me through triage in this order, and stop me if I am about to destroy evidence:
+
+1. What to preserve right now, before changing anything — logs, disk and database
+   snapshots, running process state, access records, and where each is likely to
+   roll over or expire soon.
+2. The specific log queries or commands to run on this stack to confirm or rule out
+   compromise.
+3. How to establish the entry point and the time window.
+4. What to contain immediately versus what to leave alone so I can keep observing.
+5. Which credentials, tokens, keys, and sessions to rotate, in what order, and what
+   breaks when I do.
+6. What we are likely obliged to disclose given &lt;jurisdiction&gt; and &lt;data types&gt;,
+   and on what clock — flagging clearly that I must confirm this with counsel rather
+   than rely on you.
+
+Ask me for the specific information you need rather than assuming it.</pre>
+  </div>
+
+  <div class="callout wide">
+    <span class="k">One thing to be clear-eyed about</span>
+    <p>Agents produce both false positives and false negatives on security work, and they do it fluently. A clean report means the agent did not find anything — not that there is nothing to find. Treat every one of these as a way to raise your floor cheaply and quickly, not as a ceiling. For anything genuinely high-stakes — payments, health data, credentials at scale — a human specialist and a real penetration test are not optional extras.</p>
+  </div>
+
+  <!-- ============ 06 CHECKLIST ============ -->
+  <div class="sec" id="checklist">
+    <div class="bar"></div>
+    <span class="eyebrow">Checklist</span>
+    <h2>The website security checklist</h2>
+    <p class="sub">Everything, grouped by area. Tick items off as you go — your progress is saved in this browser. Not every item applies to every site; skip what genuinely does not, but skip it deliberately.</p>
+  </div>
+
+  <div class="progress wide" id="prog">
+    <span class="count" id="count">0 / 0 complete</span>
+    <div class="meter" role="progressbar" aria-labelledby="count" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="meterbar"><i id="meterfill"></i></div>
+    <div class="acts">
+      <button class="ghost" type="button" id="md">Copy as Markdown</button>
+      <button class="ghost" type="button" id="reset">Reset</button>
+    </div>
+  </div>
+
+  <div class="wide" id="list">
+
+    <section class="grp">
+      <h3><span class="n">01</span> Transport, domain &amp; DNS <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>HTTPS everywhere.</b> Every page and asset served over TLS, with all HTTP traffic permanently redirected.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Modern TLS only.</b> TLS 1.2 minimum, 1.3 preferred; obsolete protocols and weak ciphers disabled.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Certificates auto-renew</b> and expiry is monitored with an alert well before the deadline.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>HSTS enabled</b> with a long <code>max-age</code>; <span class="hint">consider <code>includeSubDomains</code> and preload only once you are certain every subdomain can do HTTPS.</span></span></label>
+      <label class="ck"><input type="checkbox"><span><b>No mixed content.</b> No page loads scripts, styles, images, or frames over plain HTTP.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Registrar locked and MFA-protected.</b> Domain transfer lock on, recovery email secured, renewal on auto-pay.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>DNS records audited for dangling entries</b> pointing at decommissioned services — the route to subdomain takeover.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Email authentication configured:</b> SPF, DKIM, and DMARC published, with DMARC moving toward an enforcing policy.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>CAA record set</b> so only your chosen certificate authorities can issue for your domain.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">02</span> HTTP security headers <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Content-Security-Policy</b> in place and genuinely restrictive — nonce or hash based, without <code>unsafe-inline</code> or <code>unsafe-eval</code> for scripts.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>CSP tested in report-only mode first</b> and violation reports actually reviewed before enforcing.</span></label>
+      <label class="ck"><input type="checkbox"><span><b><code>frame-ancestors</code> set</b> (with <code>X-Frame-Options</code> as legacy backup) so your pages cannot be framed for clickjacking.</span></label>
+      <label class="ck"><input type="checkbox"><span><b><code>X-Content-Type-Options: nosniff</code></b> so browsers do not second-guess your content types.</span></label>
+      <label class="ck"><input type="checkbox"><span><b><code>Referrer-Policy</code> set</b> to something no looser than <code>strict-origin-when-cross-origin</code>, so URLs with tokens do not leak.</span></label>
+      <label class="ck"><input type="checkbox"><span><b><code>Permissions-Policy</code> set</b> to switch off camera, microphone, geolocation and payment APIs you do not use.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Cross-origin isolation headers considered</b> — <code>Cross-Origin-Opener-Policy</code> and <code>Cross-Origin-Resource-Policy</code> where relevant.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Headers verified on the live site,</b> not just in config — a CDN or proxy in front of you can add, strip, or override them.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>No information-leaking headers.</b> Server version, framework, and language banners removed or made generic.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">03</span> Authentication <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Passwords hashed with Argon2id, scrypt, or bcrypt</b> at appropriate cost, with a unique per-password salt. Never a bare SHA or MD5.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Long passwords allowed and encouraged.</b> Minimum around 12 characters, no maximum below 64, no forced composition rules, no truncation.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>New and changed passwords checked against a breached-password list</b> so known-compromised credentials are refused.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>MFA available</b> — passkeys or TOTP preferred over SMS — and required for administrative accounts.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>MFA cannot be bypassed</b> through password reset, OAuth account linking, remember-me, or a legacy login route.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Rate limiting and progressive lockout</b> on login, signup, password reset, and OTP verification.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>No user enumeration.</b> Login, signup, and reset give identical responses, status codes, and roughly identical timings whether or not the account exists.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Reset tokens are cryptographically random,</b> long, single-use, short-lived, and invalidated once used or once the password changes.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Email change requires re-authentication</b> and confirmation at the old address, so a hijacked session cannot silently take ownership.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Notifications sent on security events</b> — password change, email change, new device login, MFA disabled.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>OAuth and SSO flows validated:</b> <code>state</code> parameter checked, redirect URIs strictly allow-listed, PKCE used for public clients.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>No default, shared, or seeded credentials</b> anywhere in production.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">04</span> Authorization &amp; access control <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Every request is authorized server-side.</b> No route, action, resolver, webhook, or job relies on the UI having hidden something.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Deny by default.</b> New routes are unreachable until explicitly permitted, rather than open until blocked.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Object-level ownership checked</b> on every read, update, and delete — the fix for IDOR. Swapping an id in the URL returns 403 or 404.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Roles and permissions come from the session,</b> never from a request parameter, hidden field, or client-supplied claim.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Mass assignment blocked.</b> Explicit allow-lists of writable fields, so <code>role</code>, <code>price</code>, <code>status</code>, or <code>ownerId</code> cannot be set from a request body.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Multi-tenant isolation enforced at the query layer,</b> so a missing filter cannot return another tenant&rsquo;s rows.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Administrative interfaces restricted</b> by network, SSO, or MFA — not merely by an unlinked URL.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Authorization has tests.</b> Automated cases prove a user of one account cannot reach another&rsquo;s data.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">05</span> Sessions &amp; cookies <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Session identifiers are long and cryptographically random,</b> generated by the framework rather than by hand.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Session ID rotates on login</b> and on any privilege change, defeating session fixation.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Cookies set <code>HttpOnly</code>, <code>Secure</code>, and <code>SameSite</code></b> (<code>Lax</code> as a baseline, <code>Strict</code> for sensitive flows).</span></label>
+      <label class="ck"><input type="checkbox"><span><b><code>__Host-</code> prefix used</b> where possible, with no <code>Domain</code> attribute, so subdomains cannot write your session cookie.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Both idle and absolute session timeouts</b> configured and appropriate to the sensitivity of the data.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Logout destroys the session server-side,</b> not just in the browser — and users can revoke other active sessions.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>CSRF protection on every state-changing request:</b> anti-CSRF tokens plus <code>SameSite</code>, with <code>Origin</code> or <code>Sec-Fetch-Site</code> checked.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>If JWTs are used:</b> algorithm pinned, signature verified, <code>iss</code>/<code>aud</code>/<code>exp</code> validated, short lifetimes, a revocation path, and not stored in <code>localStorage</code>.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">06</span> Input handling &amp; output encoding <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>All input validated server-side</b> against an explicit schema: type, length, range, format, allowed values. Client-side checks are UX only.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Allow-lists over block-lists.</b> Define what is permitted rather than trying to enumerate every bad thing.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Parameterized queries or a safe ORM builder everywhere.</b> No string concatenation into SQL or NoSQL query objects.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>No user input in shell commands.</b> Avoid shell invocation entirely; if unavoidable, pass arguments as an array and never through a shell.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>File paths built safely.</b> Resolve and confirm the final path stays inside the intended directory; reject traversal sequences.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Output escaped at render, in the right context.</b> HTML, attribute, URL, JavaScript, and CSS contexts each need different escaping.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>No raw HTML injection APIs with user data</b> — <code>innerHTML</code>, <code>dangerouslySetInnerHTML</code>, <code>v-html</code>, <code>document.write</code>. If HTML must be accepted, sanitize with a maintained library.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Data read back from your own database is treated as untrusted</b> too — that is how stored XSS reaches other users.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Redirect targets validated</b> against an allow-list so your domain cannot be used to launder phishing links.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Server-side fetches guarded against SSRF:</b> destination allow-list, private and link-local ranges blocked after DNS resolution, redirects not followed.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">07</span> Data protection &amp; secrets <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>No secrets in the repository.</b> Environment variables or a secret manager, with <code>.env</code> git-ignored and <code>.env.example</code> holding placeholders only.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Secret scanning runs in CI and pre-commit,</b> and git history has been checked, not just the working tree.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Anything ever committed is treated as public and rotated,</b> even after the commit was removed.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Keys and tokens are rotatable,</b> with a documented rotation procedure and a known schedule.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Encryption at rest enabled</b> for databases, backups, and object storage.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Particularly sensitive fields encrypted at the application layer</b> so a database dump alone does not expose them.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Data minimised.</b> You are not collecting or retaining data you have no use for — the safest record is the one you never stored.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Database credentials are least-privilege.</b> The application user cannot drop tables or read unrelated schemas.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Production data is not copied into staging or local environments</b> unmasked.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Randomness for tokens comes from a cryptographic source,</b> never <code>Math.random()</code> or a seeded generator.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">08</span> Dependencies &amp; supply chain <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Lockfiles committed</b> and CI installs with a frozen lockfile so builds are reproducible.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Automated update pull requests enabled</b> (Dependabot, Renovate, or equivalent) and actually merged on a regular cadence.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Vulnerability scanning in CI,</b> with a policy for what blocks a build versus what gets triaged.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>New dependencies reviewed before adoption:</b> maintenance activity, maintainer count, download volume, install scripts, and whether you need it at all.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Unused dependencies removed.</b> Every package is attack surface whether you call it or not.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Third-party scripts pinned with Subresource Integrity,</b> or self-hosted so they cannot change under you.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>CI actions and container base images pinned to digests or commit SHAs,</b> not floating tags.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Runtime, framework, CMS, plugins, and server packages patched</b> on a known schedule — including the ones nobody remembers installing.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">09</span> File uploads &amp; user media <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>File type validated by actual content,</b> not by extension or the client-supplied content-type.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Filenames generated server-side.</b> Never reuse the user&rsquo;s name for the stored path.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Uploads stored outside the web root</b> or in object storage, and served from a path that cannot execute code.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>User content served from a separate origin</b> where feasible, so a malicious file cannot script against your main domain.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Size, count, and total quota limits enforced,</b> including protection against archives that expand enormously.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Images re-encoded and stripped of metadata,</b> which removes embedded payloads and location data at once.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>SVG treated as executable content</b> — sanitized, or served with a content type that will not render as script.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Access to uploaded files is authorized,</b> not merely obscured by an unguessable URL, where the content is private.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">10</span> APIs, rate limiting &amp; abuse <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Rate limits on authentication, password reset, and OTP</b> endpoints, per account and per source.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Rate limits and quotas on anything expensive:</b> search, export, report generation, email and SMS sending, third-party API calls.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Spend ceilings and billing alerts configured</b> on every metered service, so abuse cannot quietly become an invoice.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>CORS is restrictive.</b> A specific origin allow-list; never a wildcard combined with credentials, and never reflecting the request origin unchecked.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Pagination and result limits enforced</b> so no endpoint can be persuaded to return the entire table.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>API responses return only the fields needed.</b> No serializing whole records with internal flags, hashes, or other users&rsquo; data attached.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Webhook receivers verify signatures</b> and reject replayed timestamps.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>GraphQL specifically:</b> query depth and complexity limits, introspection disabled in production, per-resolver authorization.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>A CDN or WAF sits in front</b> of the origin, and the origin cannot be reached directly, bypassing it.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">11</span> Infrastructure, deploy &amp; CI/CD <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Debug mode off and verbose errors disabled</b> in production. Users see a generic message; detail goes to the logs.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Nothing sensitive is publicly reachable:</b> <code>.git</code>, <code>.env</code>, backups, database dumps, source maps, directory listings, staging copies.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Databases, caches, and internal services are not on the public internet</b> — private networking or firewall rules, verified from outside.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Object storage buckets are private by default</b> and audited for accidental public access.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Servers hardened:</b> unused ports closed, SSH keys not passwords, root login disabled, automatic security updates on.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Least-privilege cloud roles.</b> No long-lived administrator keys; short-lived scoped credentials for workloads.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Environments are separated.</b> Staging cannot reach production data, and its credentials are distinct.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>CI/CD secrets are scoped and masked,</b> never printed in build logs, and unavailable to pull requests from forks.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Branch protection on,</b> with review required before merge to production branches.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Infrastructure defined as code</b> so configuration is reviewable, diffable, and reproducible rather than remembered.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">12</span> Logging, monitoring &amp; response <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Security events logged:</b> logins and failures, logouts, password and MFA changes, permission denials, admin actions, and data exports.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Logs are complete enough to reconstruct a session</b> — timestamp, actor, source, action, target, and outcome.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Secrets and personal data redacted at source.</b> No passwords, tokens, card numbers, or full personal records written to logs.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Logs shipped off-host</b> so an intruder on the server cannot erase the record of their visit.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Alerts reach a human</b> for the patterns that matter: authentication spikes, permission-denial bursts, new admin accounts, unusual data volume.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Uptime and certificate expiry monitored</b> externally, not only from inside your own network.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>A written incident plan exists:</b> who is called, who decides, how to preserve evidence, how to communicate, and legal obligations by jurisdiction.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>A <code>security.txt</code> file and disclosure contact published,</b> so a researcher who finds something can reach you before someone else does.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">13</span> Backups &amp; recovery <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Automated backups running</b> on a schedule matched to how much data you can afford to lose.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>At least one copy is offline or immutable,</b> and unreachable from the credentials your production systems hold — the ransomware condition.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Restores are rehearsed,</b> not assumed. You have completed a full restore recently and know how long it takes.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Backups are encrypted</b> and access to them is logged.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Retention is long enough</b> to survive a compromise you did not notice for weeks.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Recovery objectives are written down</b> and someone other than the person who built it can execute the runbook.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">14</span> Privacy &amp; compliance <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>You know what personal data you hold,</b> where it lives, why, and for how long.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>A retention and deletion policy exists and runs</b> — automatically, not as an intention.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Privacy policy accurate</b> and matching what the code actually does, including every third party that receives data.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Consent handled properly</b> where required, with non-essential tracking off until the user agrees.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Access, export, and deletion requests can be fulfilled</b> within the statutory window.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Processor agreements in place</b> with vendors handling personal data on your behalf.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Sector obligations identified</b> — PCI DSS for cards, HIPAA for health data, and the rest — with cardholder data kept out of your systems where a provider can hold it instead.</span></label>
+    </section>
+
+    <section class="grp">
+      <h3><span class="n">15</span> Process &amp; people <span class="done"></span></h3>
+      <label class="ck"><input type="checkbox"><span><b>Someone owns security.</b> A named person, not an assumption that everyone is watching.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Security is part of code review,</b> with a short checklist reviewers actually apply to auth, data access, and input handling.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Threat modelling happens for risky features</b> before they are built, not after they ship.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Access is reviewed regularly,</b> and revoked promptly when someone leaves or changes role.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>MFA on every account that can hurt you:</b> registrar, DNS, hosting, cloud, source control, email, payments, analytics.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>The team can recognise phishing,</b> especially credential prompts and urgent requests that appear to come from a colleague.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>An external assessment happens</b> at a frequency matched to your risk — a scan at minimum, a real penetration test if you handle money, health data, or credentials at scale.</span></label>
+      <label class="ck"><input type="checkbox"><span><b>Findings are tracked to closure</b> in the same system as everything else, with owners and dates, rather than living in a document nobody reopens.</span></label>
+    </section>
+
+  </div>
+
+  <div class="foot">
+    <p><strong>How to use this page.</strong> Start with the ten items in <em>The vital few</em> — they remove most of the realistic risk. Then put the standing rules block into your project&rsquo;s agent instructions so new code arrives safer by default. Run the audit prompts on what you already have, fix by exploitability, and write a regression test for every fix. Come back to the full checklist before you launch and once a quarter after that.</p>
+    <p>Threat categories follow the OWASP Top 10 (2021 edition), which OWASP revises periodically — check <a href="https://owasp.org/www-project-top-ten/" rel="noopener">owasp.org</a> for the current version, and the OWASP Cheat Sheet Series for implementation depth on any single item here.</p>
+    <p class="tiny">This is engineering guidance, not legal advice, and no checklist substitutes for a penetration test or a compliance audit by someone accountable for the result. Checklist progress is stored only in this browser.</p>
+  </div>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---- copy buttons on prompt blocks ---- */
+  function copyText(text, btn, doneLabel, node){
+    var restore = btn.textContent;
+    function ok(){
+      btn.textContent = doneLabel;
+      btn.setAttribute("data-state","done");
+      setTimeout(function(){ btn.textContent = restore; btn.removeAttribute("data-state"); }, 1800);
+    }
+    function fallback(){
+      if (node && window.getSelection){
+        var r = document.createRange();
+        r.selectNodeContents(node);
+        var s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        btn.textContent = "Selected — press Ctrl+C";
+      } else {
+        btn.textContent = "Copy failed";
+      }
+      setTimeout(function(){ btn.textContent = restore; }, 2600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(ok, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  var prompts = document.querySelectorAll(".prompt");
+  for (var i = 0; i < prompts.length; i++){
+    (function(block){
+      var btn = block.querySelector(".copy");
+      var pre = block.querySelector("pre");
+      if (!btn || !pre) return;
+      btn.addEventListener("click", function(){
+        copyText(pre.textContent, btn, "Copied", pre);
+      });
+    })(prompts[i]);
+  }
+
+  /* ---- checklist state ---- */
+  var KEY = "hardening-front-door/v1";
+  var list = document.getElementById("list");
+  if (!list) return;
+  var boxes = list.querySelectorAll('input[type="checkbox"]');
+  var groups = list.querySelectorAll(".grp");
+  var countEl = document.getElementById("count");
+  var fill = document.getElementById("meterfill");
+  var meter = document.getElementById("meterbar");
+
+  for (var b = 0; b < boxes.length; b++){ boxes[b].setAttribute("data-i", String(b)); }
+
+  function store(value){
+    try { window.localStorage.setItem(KEY, value); } catch (e) { /* storage unavailable */ }
+  }
+  function load(){
+    try { return window.localStorage.getItem(KEY); } catch (e) { return null; }
+  }
+
+  function render(){
+    var done = 0, bits = "";
+    for (var i = 0; i < boxes.length; i++){
+      if (boxes[i].checked) { done++; bits += "1"; } else { bits += "0"; }
+    }
+    var pct = boxes.length ? Math.round((done / boxes.length) * 100) : 0;
+    countEl.textContent = done + " / " + boxes.length + " complete · " + pct + "%";
+    fill.style.width = pct + "%";
+    meter.setAttribute("aria-valuenow", String(pct));
+
+    for (var g = 0; g < groups.length; g++){
+      var gb = groups[g].querySelectorAll('input[type="checkbox"]');
+      var gd = 0;
+      for (var j = 0; j < gb.length; j++){ if (gb[j].checked) gd++; }
+      var tag = groups[g].querySelector(".done");
+      if (tag) tag.textContent = gd + "/" + gb.length;
+    }
+    store(bits);
+  }
+
+  var saved = load();
+  if (saved && saved.length === boxes.length){
+    for (var k = 0; k < boxes.length; k++){ boxes[k].checked = saved.charAt(k) === "1"; }
+  }
+  render();
+
+  list.addEventListener("change", function(e){
+    if (e.target && e.target.type === "checkbox") render();
+  });
+
+  /* ---- reset ---- */
+  var resetBtn = document.getElementById("reset");
+  resetBtn.addEventListener("click", function(){
+    for (var i = 0; i < boxes.length; i++){ boxes[i].checked = false; }
+    render();
+    var t = resetBtn.textContent;
+    resetBtn.textContent = "Cleared";
+    setTimeout(function(){ resetBtn.textContent = t; }, 1400);
+  });
+
+  /* ---- export as markdown ---- */
+  var mdBtn = document.getElementById("md");
+  mdBtn.addEventListener("click", function(){
+    var out = ["# Website security checklist", ""];
+    for (var g = 0; g < groups.length; g++){
+      var h = groups[g].querySelector("h3");
+      var title = "";
+      if (h){
+        var nodes = h.childNodes;
+        for (var n = 0; n < nodes.length; n++){
+          var node = nodes[n];
+          if (node.nodeType === 3) title += node.nodeValue;
+          else if (node.className === "n") title += node.textContent + " ";
+        }
+      }
+      out.push("## " + title.replace(/\s+/g, " ").trim());
+      var items = groups[g].querySelectorAll(".ck");
+      for (var it = 0; it < items.length; it++){
+        var input = items[it].querySelector("input");
+        var span = items[it].querySelector("span");
+        var text = span ? span.textContent.replace(/\s+/g, " ").trim() : "";
+        out.push("- [" + (input && input.checked ? "x" : " ") + "] " + text);
+      }
+      out.push("");
+    }
+    copyText(out.join("\n"), mdBtn, "Copied", null);
+  });
+})();
+</script>
+</body>
+</html>
